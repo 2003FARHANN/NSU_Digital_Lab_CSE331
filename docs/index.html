@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NSU LabMate · RFID smart lab-kit locker</title>
+<meta name="description" content="NSU LabMate: an STM32 RFID locker that records who borrows a lab kit, re-locks itself safely, and watches temperature, humidity and water leaks. CSE331L project, North South University.">
+<meta property="og:title" content="NSU LabMate · RFID smart lab-kit locker">
+<meta property="og:description" content="STM32 + RFID + ultrasonic + IR + DHT11 + water probe + servo, with a live Flask dashboard.">
+<meta property="og:image" content="images/build-views.jpg">
+<link rel="stylesheet" href="theme/labmate-theme.css">
+<style>
+  /* page-only layout; every reusable piece lives in theme/labmate-theme.css */
+  .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 0; }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; letter-spacing: .14em; color: var(--lm-text); text-decoration: none; }
+  .brand-mark { width: 30px; height: 30px; border: 2px solid var(--lm-cyan); position: relative; }
+  .brand-mark::after { content: ""; position: absolute; right: 5px; top: 11px; width: 5px; height: 5px; background: var(--lm-yellow); border-radius: 50%; }
+  .brand-mark::before { content: ""; position: absolute; left: 9px; top: 3px; bottom: 3px; width: 3px; background: var(--lm-magenta); }
+  .nav-links { display: flex; gap: 22px; flex-wrap: wrap; }
+  .nav-links a { color: var(--lm-muted); text-decoration: none; font-size: 15px; }
+  .nav-links a:hover { color: var(--lm-cyan); }
+
+  .hero { display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: center; padding: 48px 0 72px; }
+  .hero-copy { display: grid; gap: 22px; }
+  .hero-display span { display: block; font-size: .34em; letter-spacing: .3em; color: var(--lm-muted); text-shadow: none; margin-bottom: 10px; }
+  .hero-display em { font-style: normal; color: var(--lm-cyan); }
+  .cta { display: flex; gap: 14px; flex-wrap: wrap; }
+  .stats { display: grid; grid-template-columns: repeat(4, auto); gap: 28px; justify-content: start; padding-top: 6px; }
+  .hero-visual { display: grid; gap: 18px; justify-items: center; }
+  .hero-photo { width: 100%; max-width: 460px; border: 1px solid var(--lm-line); box-shadow: var(--lm-raise); }
+  .oled-wrap { width: 100%; max-width: 380px; margin-top: -86px; position: relative; z-index: 2; margin-left: 18%; }
+  @keyframes boot { from { opacity: 0; } to { opacity: 1; } }
+  .oled-line { display: block; opacity: 0; animation: boot .01s steps(1) forwards; }
+  .oled-line:nth-child(1) { animation-delay: .5s; }
+  .oled-line:nth-child(2) { animation-delay: 1.1s; }
+  .oled-line:nth-child(3) { animation-delay: 1.7s; }
+
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+  .feature p { color: var(--lm-muted); margin: 0; }
+  .feature .lm-h3 { color: var(--lm-text); }
+  .feature-key { font-family: var(--lm-mono); color: var(--lm-yellow); font-size: 13px; display: block; margin-bottom: 6px; }
+  .shots { display: grid; gap: 18px; }
+  .codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+  .code-row { display: flex; gap: 12px; align-items: baseline; padding: 12px 14px; background: var(--lm-panel); border: 1px solid var(--lm-line); }
+  .code-row .lm-mono { color: var(--lm-cyan); min-width: 92px; }
+  .team td:nth-child(2) { color: var(--lm-muted); }
+  footer { padding: 36px 0 56px; color: var(--lm-muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 18px; justify-content: space-between; border-top: 1px solid var(--lm-line); }
+  @media (max-width: 640px) { .nav-links { display: none; } }
+  @media (max-width: 900px) {
+    .hero, .two { grid-template-columns: 1fr; }
+    .oled-wrap { margin: -60px auto 0; }
+    .stats { grid-template-columns: repeat(2, auto); }
+  }
+</style>
+</head>
+<body class="lm-theme lm-page">
+<div class="lm-wrap">
+
+  <nav class="nav" aria-label="Main">
+    <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>LABMATE</a>
+    <div class="nav-links">
+      <a href="#how">How it works</a>
+      <a href="#hardware">Hardware</a>
+      <a href="#dashboard">Dashboard</a>
+      <a href="#journey">Build log</a>
+      <a href="#team">Team</a>
+    </div>
+  </nav>
+
+  <header class="hero" id="top">
+    <div class="hero-copy">
+      <h1 class="lm-display hero-display"><span>NSU · CSE331L</span>Lab<em>Mate</em></h1>
+      <p class="lm-lead">A smart locker for shared lab kits. Tap your student card, take the kit, close the door.
+        The locker records who has it, locks itself only when the door is shut, and keeps an eye on heat,
+        humidity and water.</p>
+      <div class="cta">
+        <a class="lm-btn lm-btn--primary" href="https://github.com/YOUR-GITHUB-NAME/NSU-LabMate">View the code on GitHub</a>
+        <a class="lm-btn" href="report/NSU_LabMate_Final_Report.pdf">Read the report</a>
+      </div>
+      <div class="stats">
+        <div class="lm-stat"><b>5</b><span>sensors</span></div>
+        <div class="lm-stat"><b>72<small style="font-size:.5em">MHz</small></b><span>STM32 Cortex-M3</span></div>
+        <div class="lm-stat"><b>15<small style="font-size:.5em">s</small></b><span>IR-confirmed loan window</span></div>
+        <div class="lm-stat"><b>≈3k</b><span>BDT in parts</span></div>
+      </div>
+    </div>
+    <div class="hero-visual">
+      <img class="hero-photo" src="images/build-front.jpg" alt="The NSU LabMate locker: foam-board box with the RFID reader, OLED and buzzer on the front panel and a hinged door" width="1500" height="1440">
+      <div class="oled-wrap">
+        <div class="lm-oled" role="img" aria-label="OLED screen showing KIT PRESENT, 21.9C 53%, CLOSED 6cm">
+          <div class="lm-oled-screen"><span class="oled-line">KIT PRESENT</span><span class="oled-line">21.9C 53%</span><span class="oled-line">CLOSED  6cm</span></div>
+        </div>
+      </div>
+    </div>
+  </header>
+</div>
+
+<section class="lm-section" id="how">
+  <div class="lm-wrap">
+    <div class="lm-section-head">
+      <h2 class="lm-h2">One tap, five moves</h2>
+      <p class="lm-muted">The board does the real-time work; the laptop keeps the records and decides who may open.</p>
+    </div>
+    <ol class="lm-seq">
+      <li><b>Tap.</b> The RC522 reads the card over SPI and the board sends its ID and the slot state to the laptop.</li>
+      <li><b>Check.</b> The dashboard looks up the card and the open loans and answers within 1.5 s.</li>
+      <li><b>Open.</b> The servo swings the bolt, the OLED says <span class="lm-mono">OPEN Sayed</span>, one beep.</li>
+      <li><b>Confirm.</b> The IR sensor sees the kit leave or return within 15 s; only then is the loan written.</li>
+      <li><b>Lock.</b> After 5 s, once the ultrasonic sensor reads the door closed, the bolt locks again.</li>
+    </ol>
+    <figure class="lm-figure lm-figure--light" style="margin-top:32px">
+      <img src="images/block-diagram.png" alt="Block diagram: five sensors into the STM32, OLED, servo and buzzer out, UART to the FT232 and the laptop dashboard" width="1919" height="1128">
+      <figcaption>Block diagram. Every arrow is a real wire or protocol in the build.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="lm-section">
+  <div class="lm-wrap">
+    <div class="lm-section-head"><h2 class="lm-h2">What it does</h2></div>
+    <div class="lm-grid" style="--lm-min: 240px">
+      <div class="lm-panel feature"><span class="feature-key">RC522 · SPI</span><h3 class="lm-h3">Card access</h3><p>Registered cards only. Unknown cards show their ID on the OLED so they can be added.</p></div>
+      <div class="lm-panel feature"><span class="feature-key">rules</span><h3 class="lm-h3">Fair borrowing</h3><p>Only the borrower can return the kit; anyone else gets DENIED while it is out.</p></div>
+      <div class="lm-panel feature"><span class="feature-key">IR · PB1</span><h3 class="lm-h3">No fake loans</h3><p>Opening the door is not a loan. The kit has to actually leave or come back.</p></div>
+      <div class="lm-panel feature"><span class="feature-key">HC-SR04 · TIM3</span><h3 class="lm-h3">Safe relock</h3><p>The bolt never closes onto an open door: 5 s and a CLOSED reading, three in a row.</p></div>
+      <div class="lm-panel feature"><span class="feature-key">DHT11</span><h3 class="lm-h3">Climate watch</h3><p>Temperature and humidity every 2 s, with a warning above 70% humidity.</p></div>
+      <div class="lm-panel feature"><span class="feature-key">ADC · PA1</span><h3 class="lm-h3">Leak alarm</h3><p>A probe on the floor sounds the buzzer and lights the dashboard when water appears.</p></div>
+      <div class="lm-panel feature"><span class="feature-key">Flask · SQLite</span><h3 class="lm-h3">Live dashboard</h3><p>Status, charts, log, loan register, overdue marking and CSV export, all offline.</p></div>
+      <div class="lm-panel feature"><span class="feature-key">fail-secure</span><h3 class="lm-h3">Stays locked</h3><p>If the laptop does not answer, the OLED says NO SERVER and nothing opens.</p></div>
+    </div>
+    <div class="lm-section-head" style="margin-top:44px"><h3 class="lm-h3">What the locker tells you</h3></div>
+    <div class="codes">
+      <div class="code-row"><span class="lm-mono">1 beep</span><span>door opened</span></div>
+      <div class="code-row"><span class="lm-mono">2 beeps</span><span>card refused</span></div>
+      <div class="code-row"><span class="lm-mono">3 quick</span><span>laptop not answering</span></div>
+      <div class="code-row"><span class="lm-mono">long, 1/s</span><span>water on the floor</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="lm-section" id="hardware">
+  <div class="lm-wrap">
+    <div class="lm-section-head">
+      <h2 class="lm-h2">Hardware</h2>
+      <p class="lm-muted">Ten modules on one Blue Pill. The servo and ultrasonic sensor get their own 5 V rail; everything else runs on 3.3 V with a common ground.</p>
+    </div>
+    <figure class="lm-figure"><img src="images/modules.jpg" alt="Photos of the ten modules" width="1600" height="714" loading="lazy"><figcaption>Our modules, photographed during the build.</figcaption></figure>
+    <div class="two" style="margin-top:32px">
+      <div class="lm-panel">
+        <h3 class="lm-h3">Pin map</h3>
+        <table class="lm-table">
+          <thead><tr><th>Module</th><th>Pin</th><th>Bus</th></tr></thead>
+          <tbody>
+            <tr><td>RC522 SDA / SCK / MISO / MOSI / RST</td><td class="lm-mono">PA4 PA5 PA6 PA7 PB0</td><td>SPI1</td></tr>
+            <tr><td>IR sensor OUT</td><td class="lm-mono">PB1</td><td>GPIO</td></tr>
+            <tr><td>HC-SR04 TRIG / ECHO</td><td class="lm-mono">PB10 PB11</td><td>GPIO + TIM3</td></tr>
+            <tr><td>DHT11 DATA</td><td class="lm-mono">PB9</td><td>1-wire</td></tr>
+            <tr><td>Water probe AO</td><td class="lm-mono">PA1</td><td>ADC1</td></tr>
+            <tr><td>OLED SCL / SDA</td><td class="lm-mono">PB6 PB7</td><td>I2C1</td></tr>
+            <tr><td>Servo signal</td><td class="lm-mono">PA8</td><td>TIM1 PWM</td></tr>
+            <tr><td>Buzzer +</td><td class="lm-mono">PB12</td><td>GPIO</td></tr>
+            <tr><td>FT232 RX / TX</td><td class="lm-mono">PA9 PA10</td><td>USART1</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <figure class="lm-figure"><img src="images/build-top-annotated.jpg" alt="Top view of the locker with numbered parts" width="1360" height="1500" loading="lazy"><figcaption>Inside the box: board (4), water probe (6), IR (8), kit area (9), ultrasonic (10), servo bolt (11).</figcaption></figure>
+    </div>
+    <figure class="lm-figure lm-figure--light" style="margin-top:32px"><img src="images/wiring-diagram.png" alt="Wiring diagram from each module to the Blue Pill pins" width="2000" height="1112" loading="lazy"><figcaption>Wiring diagram.</figcaption></figure>
+  </div>
+</section>
+
+<section class="lm-section" id="dashboard">
+  <div class="lm-wrap">
+    <div class="lm-section-head">
+      <h2 class="lm-h2">The dashboard</h2>
+      <p class="lm-muted">Runs on the laptop next to the locker, reads the board over USB and answers every card tap. No internet needed.</p>
+    </div>
+    <div class="shots">
+      <figure class="lm-figure"><img src="images/dashboard-live.png" alt="Dashboard showing the kit SECURED, a live top-down drawing of the box and a copy of the OLED" width="1905" height="971" loading="lazy"><figcaption>Kit status and a live drawing of the box, rebuilt from the sensors every second.</figcaption></figure>
+      <figure class="lm-figure"><img src="images/dashboard-history-log.png" alt="Temperature and humidity charts, floor and door meters, operators and system log" width="1802" height="957" loading="lazy"><figcaption>Climate history, registered cards ranked by on-time returns, and the system log.</figcaption></figure>
+    </div>
+    <pre class="lm-code" style="margin-top:24px"><code>cd dashboard
+python -m pip install -r requirements.txt
+python app.py --port COM13     # with the locker
+python app.py --demo           # without hardware</code></pre>
+  </div>
+</section>
+
+<section class="lm-section" id="journey">
+  <div class="lm-wrap two">
+    <div class="lm-section-head">
+      <h2 class="lm-h2">Built one module at a time</h2>
+      <p class="lm-muted">Each step was tested on the breadboard before the next was added. Every stage is kept in the repository and still builds.</p>
+      <figure class="lm-figure" style="margin-top:18px"><img src="images/leak-test.jpg" alt="Breadboard during a water-leak test, OLED shows WATER LEAK" width="825" height="1100" loading="lazy" style="max-width:340px"><figcaption>Water-leak test on the breadboard.</figcaption></figure>
+    </div>
+    <ol class="lm-timeline">
+      <li><b>01</b>DHT11 temperature and humidity on the OLED.</li>
+      <li><b>02</b>IR kit sensor; the loop stops waiting with <span class="lm-mono">HAL_Delay</span>.</li>
+      <li><b>03</b>RC522 card reader; a clone chip needed driver fixes.</li>
+      <li><b>04</b>Servo PWM on TIM1 and a separate 5 V rail.</li>
+      <li><b>05</b>Card unlock, ultrasonic door sensor, safe relock.</li>
+      <li><b>06</b>Water leak sensor on the ADC.</li>
+      <li><b>07</b>JSON status messages to the laptop over UART.</li>
+      <li><b>08</b>The dashboard decides; loans confirmed by IR.</li>
+      <li class="lm-now"><b>09</b>Buzzer codes and the final dashboard: v1.0.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="lm-section" id="team">
+  <div class="lm-wrap two">
+    <div class="lm-section-head">
+      <h2 class="lm-h2">Team</h2>
+      <p class="lm-muted">CSE331L Microprocessor Interfacing and Embedded Systems Lab, Section 05, Group 1, Fall 2026, North South University. Faculty: Mr. Acramul Haque Kabir (ACQ). Lab instructor: Jannat Sultana.</p>
+      <div class="lm-tags" style="margin-top:14px"><span class="lm-tag">STM32 HAL</span><span class="lm-tag">CubeMX</span><span class="lm-tag">Keil µVision</span><span class="lm-tag">Flask</span><span class="lm-tag">SQLite</span></div>
+    </div>
+    <div class="lm-panel">
+      <table class="lm-table team">
+        <thead><tr><th>Member</th><th>Role</th></tr></thead>
+        <tbody>
+          <tr><td>Sayeed Mortuza</td><td>Software</td></tr>
+          <tr><td>Khandakar Atikur Ahsan</td><td>Software</td></tr>
+          <tr><td>MD Farhan</td><td>Hardware</td></tr>
+          <tr><td>Mahtab Uddin Ahmed Bhuiyan</td><td>Hardware</td></tr>
+          <tr><td>All four</td><td>Idea, logic, setup, testing</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<div class="lm-wrap">
+  <footer>
+    <span>NSU LabMate · CSE331L · 2026</span>
+    <span><a href="report/NSU_LabMate_Final_Report.pdf">Report</a> · <a href="https://github.com/YOUR-GITHUB-NAME/NSU-LabMate">GitHub</a> · Dashboard design made with Claude Code</span>
+  </footer>
+</div>
+
+<script>
+  // reduced motion: show the OLED lines at once
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    document.querySelectorAll('.oled-line').forEach(l => l.style.opacity = 1);
+</script>
+</body>
+</html>
